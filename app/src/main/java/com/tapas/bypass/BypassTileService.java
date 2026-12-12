@@ -8,43 +8,66 @@ import java.io.InputStreamReader;
 
 public class BypassTileService extends TileService {
 
-    private static final String NODE = "/sys/class/power_supply/bbc/current_now";
-    private static final String NORMAL_CURRENT = "3000000";
+    public static final String NODE = "/sys/class/power_supply/bbc/current_now";
+    public static final String USB_ONLINE = "/sys/class/power_supply/usb/online";
+    public static final String NORMAL_CURRENT = "3000000";
 
     @Override
     public void onStartListening() {
         super.onStartListening();
-        updateState(isBypassActive());
+        refreshTile();
     }
 
     @Override
     public void onClick() {
         super.onClick();
+        if (!isUsbConnected()) {
+            refreshTile();
+            return;
+        }
         boolean enableBypass = !isBypassActive();
         runRoot("echo " + (enableBypass ? "0" : NORMAL_CURRENT) + " > " + NODE);
-        updateState(enableBypass);
+        updateTile(true, enableBypass);
+    }
+
+    private void refreshTile() {
+        if (!isUsbConnected()) {
+            updateTile(false, false);
+        } else {
+            updateTile(true, isBypassActive());
+        }
+    }
+
+    private boolean isUsbConnected() {
+        return "1".equals(runRoot("cat " + USB_ONLINE).trim());
     }
 
     private boolean isBypassActive() {
-        String out = runRoot("cat " + NODE);
         try {
-            return Integer.parseInt(out.trim()) == 0;
+            return Integer.parseInt(runRoot("cat " + NODE).trim()) == 0;
         } catch (Exception e) {
             return false;
         }
     }
 
-    private void updateState(boolean active) {
+    private void updateTile(boolean usbConnected, boolean bypassActive) {
         Tile tile = getQsTile();
         if (tile == null) return;
-        tile.setState(active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.setSubtitle(active ? "От сети" : "Зарядка");
+        if (!usbConnected) {
+            tile.setState(Tile.STATE_UNAVAILABLE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                tile.setSubtitle("Нет кабеля");
+            }
+        } else {
+            tile.setState(bypassActive ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                tile.setSubtitle(bypassActive ? "От сети" : "Зарядка");
+            }
         }
         tile.updateTile();
     }
 
-    private String runRoot(String cmd) {
+    public static String runRoot(String cmd) {
         try {
             Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
             BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
