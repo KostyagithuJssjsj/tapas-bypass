@@ -1,5 +1,8 @@
 package com.tapas.bypass;
 
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
@@ -9,7 +12,6 @@ import java.io.InputStreamReader;
 public class BypassTileService extends TileService {
 
     public static final String NODE = "/sys/class/power_supply/bbc/current_now";
-    public static final String USB_ONLINE = "/sys/class/power_supply/usb/online";
     public static final String NORMAL_CURRENT = "3000000";
 
     @Override
@@ -39,7 +41,10 @@ public class BypassTileService extends TileService {
     }
 
     private boolean isUsbConnected() {
-        return "1".equals(runRoot("cat " + USB_ONLINE).trim());
+        Intent intent = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (intent == null) return false;
+        int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        return plugged != 0;
     }
 
     private boolean isBypassActive() {
